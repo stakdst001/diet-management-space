@@ -1237,6 +1237,37 @@ function GraphsSection({ fontSizePercent }: { fontSizePercent: number }) {
 }
 
 
+/* --------------------- Setup-incomplete safety banner ------------------ */
+/* While the first-run tutorial has not been completed at this
+   installation, a notice sits at the top of the page so the state is
+   never mistaken for normal operation. When flagged dummy data is
+   still present, the notice also says the figures on the page
+   include dummy data, so dummy numbers are never mistaken for the
+   user's real records. Once setup is complete the banner renders
+   nothing at all. */
+
+function SetupBanner() {
+  const statusQuery = useQuery({
+    queryKey: ["setup-status"],
+    queryFn: () => api.getSetupStatus({}),
+  });
+  const status = statusQuery.data ?? null;
+  if (!status || status.completed) return null;
+  return (
+    <div
+      className="mb-4 rounded-[var(--radius)] border border-[var(--border-strong)] bg-[var(--accent-soft)] p-4"
+      role="status"
+    >
+      <p className="text-base font-bold">セットアップが完了していません</p>
+      {status.hasDummyData && (
+        <p className="mt-1 text-sm">
+          表示されている数値にはダミーデータが含まれています
+        </p>
+      )}
+    </div>
+  );
+}
+
 /* ----------------------------- Settings panel --------------------------- */
 
 function downscaleToDataUrl(file: File): Promise<string> {
@@ -1544,6 +1575,7 @@ export function App() {
         </header>
 
         <main className="mx-auto max-w-3xl px-4 py-5 pb-10">
+          <SetupBanner />
           <GraphsSection fontSizePercent={settings.fontSizePercent} />
           <GoalSection />
         </main>

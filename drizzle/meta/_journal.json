@@ -50,6 +50,27 @@
       "when": 1796706149710,
       "tag": "0007_transplant_setup_instructions",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1796711127694,
+      "tag": "0008_setup_state_and_first_run_tutorial",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1796711309782,
+      "tag": "0009_weight_question_time_and_tutorial_updates",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1796711397360,
+      "tag": "0010_mandatory_calorie_goal_confirmation_in_tutorial",
+      "breakpoints": true
     }
   ]
 }

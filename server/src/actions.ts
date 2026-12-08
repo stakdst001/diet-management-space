@@ -6,14 +6,22 @@
 //   - a numeric reply to the daily weight question -> addWeight
 //   - a meal photo -> estimate and addMeal (photo attached as a blob)
 //   - the calorie-goal hearing -> setCalorieGoal
+//   - the weight-question time heard in the tutorial -> setWeightQuestionTime
+//     (stored on the setup state, read back via getSetupStatus; the
+//     destination's askDailyWeight schedule is set to that time)
 // askDailyWeight is the scheduled refresh: it wakes the user's agent
-// every morning to ask for today's weight when it is not yet recorded.
+// at the saved question time to ask for today's weight when it is not
+// yet recorded.
+// Setup state gates everything: until the first-run tutorial is
+// completed (getSetupStatus / completeSetup), the daily entry points
+// start the tutorial instead of normal operation.
 
 import {
   defineAction,
   z,
   type ActionsModule,
   type BlobClient,
+  type Ctx,
 } from "@hatch/space-sdk";
 import { and, asc, desc, eq, gte, lte } from "drizzle-orm";
 import * as schema from "./schema";
@@ -185,6 +193,75 @@ const clearResponse = z.object({
   weights: z.number(),
   goalDeleted: z.boolean(),
 });
+
+const setupStatusResponse = z.object({
+  completed: z.boolean(),
+  weightQuestionTime: z.string().nullable(),
+  hasDummyData: z.boolean(),
+  dummyMeals: z.number(),
+  dummyExercises: z.number(),
+  dummyWeights: z.number(),
+  dummyGoal: z.boolean(),
+  hasRealGoal: z.boolean(),
+  hasTargetWeight: z.boolean(),
+});
+
+/** Counts of the flagged dummy rows still present in this space. */
+async function dummyCounts(ctx: Ctx) {
+  const db = ctx.db<typeof schema>();
+  const meals = await db
+    .select({ id: schema.meals.id })
+    .from(schema.meals)
+    .where(eq(schema.meals.isDummy, 1));
+  const exercises = await db
+    .select({ id: schema.exercises.id })
+    .from(schema.exercises)
+    .where(eq(schema.exercises.isDummy, 1));
+  const weights = await db
+    .select({ id: schema.weights.id })
+    .from(schema.weights)
+    .where(eq(schema.weights.isDummy, 1));
+  const goalRows = await db
+    .select({
+      isDummy: schema.calorieGoal.isDummy,
+      targetWeightKg: schema.calorieGoal.targetWeightKg,
+    })
+    .from(schema.calorieGoal)
+    .where(eq(schema.calorieGoal.id, 1));
+  const goal = goalRows[0];
+  return {
+    dummyMeals: meals.length,
+    dummyExercises: exercises.length,
+    dummyWeights: weights.length,
+    dummyGoal: goal ? goal.isDummy === 1 : false,
+    hasRealGoal: goal ? goal.isDummy === 0 : false,
+    // A real goal row always carries its confirmed target kcal
+    // (target_kcal is NOT NULL); the target weight is a separate
+    // column, so completion checks it explicitly.
+    hasTargetWeight: goal
+      ? goal.isDummy === 0 && goal.targetWeightKg !== null
+      : false,
+  };
+}
+
+async function setupCompleted(ctx: Ctx): Promise<boolean> {
+  const db = ctx.db<typeof schema>();
+  const rows = await db
+    .select({ completed: schema.setupState.completed })
+    .from(schema.setupState)
+    .where(eq(schema.setupState.id, 1));
+  return rows[0]?.completed === 1;
+}
+
+/** The saved daily weight-question time (HH:MM), or null when unset. */
+async function savedWeightQuestionTime(ctx: Ctx): Promise<string | null> {
+  const db = ctx.db<typeof schema>();
+  const rows = await db
+    .select({ weightQuestionTime: schema.setupState.weightQuestionTime })
+    .from(schema.setupState)
+    .where(eq(schema.setupState.id, 1));
+  return rows[0]?.weightQuestionTime ?? null;
+}
 
 export const Actions = {
   getDay: defineAction({
@@ -469,7 +546,7 @@ export const Actions = {
 
   getStandingInstructions: defineAction({
     description:
-      "Returns the standing instructions stored in this space. The Muse serving the user reads these and follows them: the transplant/setup procedure for a fresh installation (transplant_setup), how to ask for and record the daily weight, how to record a meal from a photo, and how to set the calorie goal. All instructions operate on this space's own data only.",
+      "Returns the standing instructions stored in this space. The Muse serving the user reads these and follows them: the first-run tutorial for a fresh installation (transplant_setup — run it before anything else while getSetupStatus reports setup uncompleted), how to ask for and record the daily weight, how to record a meal from a photo, and how to set the calorie goal. All instructions operate on this space's own data only.",
     request: z.object({}),
     response: z.object({
       instructions: z.array(
@@ -859,21 +936,133 @@ export const Actions = {
     },
   }),
 
+  getSetupStatus: defineAction({
+    description:
+      "Returns this installation's setup state: whether the first-run tutorial is completed, the saved daily weight-question time (weightQuestionTime, HH:MM; null until the tutorial saves it via setWeightQuestionTime), whether flagged dummy data is still present, and whether a real confirmed goal is saved (hasRealGoal: target kcal; hasTargetWeight: target weight). A fresh transplant starts uncompleted. The Muse serving the user must check this first; while uncompleted, the tutorial (transplant_setup instruction) takes priority over all normal operation, including the daily weight question.",
+    request: z.object({}),
+    response: setupStatusResponse,
+    handler: async (ctx): Promise<z.infer<typeof setupStatusResponse>> => {
+      const counts = await dummyCounts(ctx);
+      return {
+        completed: await setupCompleted(ctx),
+        weightQuestionTime: await savedWeightQuestionTime(ctx),
+        hasDummyData:
+          counts.dummyMeals > 0 ||
+          counts.dummyExercises > 0 ||
+          counts.dummyWeights > 0 ||
+          counts.dummyGoal,
+        ...counts,
+      };
+    },
+  }),
+
+  setWeightQuestionTime: defineAction({
+    description:
+      "Saves the daily weight-question time (HH:MM, 24-hour) heard from the user in the first-run tutorial (default 7:00 when the user has no preference). Stored on the setup state and readable via getSetupStatus (weightQuestionTime). After saving, set this space's askDailyWeight schedule to this time in the destination environment; if the schedule time cannot be changed there, tell the user it stays at the initial time (see the transplant_setup instruction).",
+    request: z.object({
+      time: z
+        .string()
+        .regex(
+          /^([01]?\d|2[0-3]):[0-5]\d$/,
+          "time must be HH:MM (24-hour)",
+        ),
+    }),
+    response: z.object({
+      ok: z.literal(true),
+      weightQuestionTime: z.string(),
+    }),
+    handler: async (
+      ctx,
+      args,
+    ): Promise<{
+      ok: true;
+      weightQuestionTime: string;
+    }> => {
+      const db = ctx.db<typeof schema>();
+      const [hour = "0", minute = "00"] = args.time.split(":");
+      const normalized = `${hour.padStart(2, "0")}:${minute}`;
+      await db
+        .insert(schema.setupState)
+        .values({ id: 1, completed: 0, weightQuestionTime: normalized })
+        .onConflictDoUpdate({
+          target: schema.setupState.id,
+          set: { weightQuestionTime: normalized },
+        });
+      ctx.invalidateQueries();
+      return { ok: true, weightQuestionTime: normalized };
+    },
+  }),
+
+  completeSetup: defineAction({
+    description:
+      "Records that the first-run tutorial is complete. Refuses (error) while any flagged dummy data remains, while no real calorie goal is saved (the confirmed target kcal, saved via setCalorieGoal), while that goal has no confirmed target weight, or while no weight-question time is saved (setWeightQuestionTime), so setup can never be marked complete before the tutorial's completion conditions are actually met. Call this only as the tutorial's final step.",
+    request: z.object({}),
+    response: okResponse,
+    handler: async (ctx): Promise<z.infer<typeof okResponse>> => {
+      const counts = await dummyCounts(ctx);
+      if (
+        counts.dummyMeals > 0 ||
+        counts.dummyExercises > 0 ||
+        counts.dummyWeights > 0 ||
+        counts.dummyGoal
+      ) {
+        throw new Error(
+          "ダミーデータが残っているため、セットアップを完了できません。先に clearDummyData でダミーデータを削除してください",
+        );
+      }
+      if (!counts.hasRealGoal) {
+        throw new Error(
+          "目標摂取カロリーが保存されていないため、セットアップを完了できません。先に聞き取りを行い、利用者の確認が取れた目標摂取カロリーを setCalorieGoal で保存してください",
+        );
+      }
+      if (!counts.hasTargetWeight) {
+        throw new Error(
+          "目標体重が保存されていないため、セットアップを完了できません。先に利用者に目標体重を確認し、setCalorieGoal で保存してください",
+        );
+      }
+      if ((await savedWeightQuestionTime(ctx)) === null) {
+        throw new Error(
+          "体重を質問する時刻が保存されていないため、セットアップを完了できません。先に利用者に時刻を確認し、setWeightQuestionTime で保存してください",
+        );
+      }
+      const db = ctx.db<typeof schema>();
+      await db
+        .insert(schema.setupState)
+        .values({ id: 1, completed: 1, completedAt: new Date() })
+        .onConflictDoUpdate({
+          target: schema.setupState.id,
+          set: { completed: 1, completedAt: new Date() },
+        });
+      ctx.invalidateQueries();
+      return { ok: true };
+    },
+  }),
+
   askDailyWeight: defineAction({
     description:
-      "Daily morning refresh: wakes the user's agent to check whether today's weight is already recorded in this space and, only if it is not, to ask the user for it in chat. Runs silently; never call this from the page.",
+      "Daily refresh at the saved weight-question time: wakes the user's agent. While setup is uncompleted it starts the first-run tutorial instead of the weight question; once setup is complete it checks whether today's weight is already recorded in this space and, only if it is not, asks the user for it in chat. The schedule for this action is set to the weightQuestionTime saved in the tutorial (see getSetupStatus). Runs silently; never call this from the page.",
     request: z.object({}),
     response: askWeightResponse,
     handler: async (ctx): Promise<z.infer<typeof askWeightResponse>> => {
       const now = new Date();
       const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-      const message = [
-        "あなたは、あなたが導入されているスペース「ダイエット管理」自身の毎朝の担当です。参照・記録するのは、必ずこのスペース（移植先）自身のアクションとデータだけです。移植元や他のスペースのデータを参照してはいけません。次の手順で実行してください。",
-        "1. このスペースのアクション getStandingInstructions を呼び、key が daily_weight_question の恒常的な指示を読んでください。",
-        "2. あなたのローカル日付で今日の日付（YYYY-MM-DD）を求め、このスペースのアクション listWeights で、このスペース自身の体重記録を確認し、今日の日付の体重がすでに記録されているか調べてください。",
-        "3. すでに記録されている場合は、利用者に何も送らず、静かに終了してください。",
-        "4. 記録されていない場合は、その恒常的な指示に従い、利用者に「今日の体重はどれくらいですか」と質問するメッセージを送ってください。利用者が数値で答えたら、その数値を今日の体重として addWeight アクションで記録してください。答えが数値として読めない場合は、記録せず、もう一度たずねてください。",
-      ].join("\n");
+      const completed = await setupCompleted(ctx);
+      const questionTime = await savedWeightQuestionTime(ctx);
+      const message = completed
+        ? [
+            `あなたは、あなたが導入されているスペース「ダイエット管理」自身の毎日の担当です。この定期実行は、保存された体重質問時刻（${questionTime ?? "7:00"}）に定時で実行されています。参照・記録するのは、必ずこのスペース（移植先）自身のアクションとデータだけです。移植元や他のスペースのデータを参照してはいけません。次の手順で実行してください。`,
+            "1. このスペースのアクション getStandingInstructions を呼び、key が daily_weight_question の恒常的な指示を読んでください。",
+            "2. あなたのローカル日付で今日の日付（YYYY-MM-DD）を求め、このスペースのアクション listWeights で、このスペース自身の体重記録を確認し、今日の日付の体重がすでに記録されているか調べてください。",
+            "3. すでに記録されている場合は、利用者に何も送らず、静かに終了してください。",
+            "4. 記録されていない場合は、その恒常的な指示に従い、利用者に「今日の体重はどれくらいですか」と質問するメッセージを送ってください。利用者が数値で答えたら、その数値を今日の体重として addWeight アクションで記録してください。答えが数値として読めない場合は、記録せず、もう一度たずねてください。",
+          ].join("\n")
+        : [
+            "あなたは、あなたが導入されているスペース「ダイエット管理」自身の毎朝の担当です。参照・記録するのは、必ずこのスペース（移植先）自身のアクションとデータだけです。移植元や他のスペースのデータを参照してはいけません。",
+            "このスペースのセットアップはまだ完了していません（getSetupStatus アクションで確認できます）。今日は通常の体重質問をせず、初回チュートリアルを開始してください。次の手順で実行してください。",
+            "1. このスペースのアクション getStandingInstructions を呼び、key が transplant_setup の恒常的な指示（初回チュートリアル）を読んでください。",
+            "2. その指示の手順どおりに進めてください：clearDummyData でダミーデータを一括削除し（利用者の確認は不要）、利用者に年齢・性別・身長・現在の体重・活動量・目標体重・毎日体重を質問する時刻を聞き（目標体重は必須。質問時刻は希望を聞き、指定がなければ初期値の7:00を提案して確認する）、基礎代謝と推定消費カロリーを示し、それらをもとにした目標摂取カロリーの案を提示して必ず利用者の確認を取り（目標摂取カロリーは必須の確認項目。利用者が希望値を述べればそれを尊重して採用し、極端な値の場合のみ理由を示して見直しを促す）、目標体重も確認のうえ、両方を setCalorieGoal で保存し、確認した質問時刻を setWeightQuestionTime で保存し、保存した時刻に合わせてこのスペースの askDailyWeight の定期実行の時刻をこの環境で設定してください（時刻を変更できない環境では、初期の時刻のままになる旨を利用者に伝えてください）。使い方の案内では、毎日の体重質問は設定した時刻に定時で届くこと、食事のたびに食べる前に写真を撮って送ること（写真から推定カロリーとPFCを見積もって記録すること）を明示してください。",
+            "3. 全ての手順が終わったら、completeSetup アクションでセットアップ完了を記録してください。途中で終わった場合は完了を記録せず、セットアップ未完了のままにしてください（次回、続きから再開できます）。",
+          ].join("\n");
       const result = await ctx.agent.spawnTask(message, {
         dedupeKey: `daily-weight-question:${today}`,
       });

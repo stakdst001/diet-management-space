@@ -18,6 +18,13 @@
 //   Every record table carries is_dummy: rows seeded as dummy data
 //   (seedDummyData) are flagged 1 so clearDummyData can remove exactly
 //   those rows before real use begins; real records are always 0.
+//   setup_state — at most one row (id = 1): whether the first-run
+//   tutorial (transplant_setup instruction) has been completed at
+//   this installation, plus the daily weight-question time (HH:MM)
+//   heard in that tutorial. Starts incomplete (completed = 0) on a
+//   fresh transplant; completeSetup flips it only after the dummy
+//   data is gone, a real goal (incl. target weight) is saved, and
+//   the weight-question time is saved.
 
 import { integer, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
@@ -66,6 +73,16 @@ export const standingInstructions = sqliteTable("standing_instructions", {
   key: text("key").notNull().unique(),
   body: text("body").notNull(),
   sort: integer("sort").notNull().default(0),
+});
+
+export const setupState = sqliteTable("setup_state", {
+  id: integer("id").primaryKey(),
+  completed: integer("completed").notNull().default(0),
+  completedAt: integer("completed_at", { mode: "timestamp_ms" }),
+  // Daily weight-question time (HH:MM, 24h) heard in the first-run
+  // tutorial and saved via setWeightQuestionTime; null until saved.
+  // The destination's askDailyWeight schedule is set to this time.
+  weightQuestionTime: text("weight_question_time"),
 });
 
 export const calorieGoal = sqliteTable("calorie_goal", {
