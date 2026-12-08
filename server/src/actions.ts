@@ -5,6 +5,11 @@
 // stored in the space (getStandingInstructions):
 //   - a numeric reply to the daily weight question -> addWeight
 //   - a meal photo -> estimate and addMeal (photo attached as a blob)
+//   - after EVERY weight report and EVERY meal report is recorded, the
+//     chat_graph_report standing instruction applies: the user's Muse
+//     presents a widget in chat with the same combined graph as this
+//     space (dual axis, goal lines, today's figures, PFC, legend,
+//     readout), rebuilt from this space's latest records at that moment
 //   - the calorie-goal hearing -> setCalorieGoal
 //   - the weight-question time heard in the tutorial -> setWeightQuestionTime
 //     (stored on the setup state, read back via getSetupStatus; the
@@ -345,7 +350,8 @@ export const Actions = {
   }),
 
   addMeal: defineAction({
-    description: "Adds one meal entry and returns its id.",
+    description:
+      "Adds one meal entry and returns its id. After recording a meal the user reported (including from a photo), follow the chat_graph_report standing instruction: present the space's combined graph as a widget in chat, rebuilt from the latest records — this applies every time, without exception.",
     request: z.object(mealInput),
     response: z.object({ id: z.number() }),
     async handler(ctx, args) {
@@ -480,7 +486,8 @@ export const Actions = {
   }),
 
   addWeight: defineAction({
-    description: "Adds one weight record (date and kg) and returns its id.",
+    description:
+      "Adds one weight record (date and kg) and returns its id. After recording a weight the user reported (including a reply to the daily weight question), follow the chat_graph_report standing instruction: present the space's combined graph as a widget in chat, rebuilt from the latest records — this applies every time, without exception.",
     request: z.object({
       date: dateString,
       kg: z.number().min(1).max(1000),
@@ -546,7 +553,7 @@ export const Actions = {
 
   getStandingInstructions: defineAction({
     description:
-      "Returns the standing instructions stored in this space. The Muse serving the user reads these and follows them: the first-run tutorial for a fresh installation (transplant_setup — run it before anything else while getSetupStatus reports setup uncompleted), how to ask for and record the daily weight, how to record a meal from a photo, and how to set the calorie goal. All instructions operate on this space's own data only.",
+      "Returns the standing instructions stored in this space. The Muse serving the user reads these and follows them: the first-run tutorial for a fresh installation (transplant_setup — run it before anything else while getSetupStatus reports setup uncompleted), how to ask for and record the daily weight, how to record a meal from a photo, how to set the calorie goal, and chat_graph_report — after every weight or meal report is recorded, present this space's combined graph as a widget in chat, rebuilt from the latest records. All instructions operate on this space's own data only.",
     request: z.object({}),
     response: z.object({
       instructions: z.array(
@@ -1040,7 +1047,7 @@ export const Actions = {
 
   askDailyWeight: defineAction({
     description:
-      "Daily refresh at the saved weight-question time: wakes the user's agent. While setup is uncompleted it starts the first-run tutorial instead of the weight question; once setup is complete it checks whether today's weight is already recorded in this space and, only if it is not, asks the user for it in chat. The schedule for this action is set to the weightQuestionTime saved in the tutorial (see getSetupStatus). Runs silently; never call this from the page.",
+      "Daily refresh at the saved weight-question time: wakes the user's agent. While setup is uncompleted it starts the first-run tutorial instead of the weight question; once setup is complete it checks whether today's weight is already recorded in this space and, only if it is not, asks the user for it in chat; after the reply is recorded, the woken agent presents the space's combined graph in chat per the chat_graph_report standing instruction. The schedule for this action is set to the weightQuestionTime saved in the tutorial (see getSetupStatus). Runs silently; never call this from the page.",
     request: z.object({}),
     response: askWeightResponse,
     handler: async (ctx): Promise<z.infer<typeof askWeightResponse>> => {
@@ -1054,13 +1061,13 @@ export const Actions = {
             "1. このスペースのアクション getStandingInstructions を呼び、key が daily_weight_question の恒常的な指示を読んでください。",
             "2. あなたのローカル日付で今日の日付（YYYY-MM-DD）を求め、このスペースのアクション listWeights で、このスペース自身の体重記録を確認し、今日の日付の体重がすでに記録されているか調べてください。",
             "3. すでに記録されている場合は、利用者に何も送らず、静かに終了してください。",
-            "4. 記録されていない場合は、その恒常的な指示に従い、利用者に「今日の体重はどれくらいですか」と質問するメッセージを送ってください。利用者が数値で答えたら、その数値を今日の体重として addWeight アクションで記録してください。答えが数値として読めない場合は、記録せず、もう一度たずねてください。",
+            "4. 記録されていない場合は、その恒常的な指示に従い、利用者に「今日の体重はどれくらいですか」と質問するメッセージを送ってください。利用者が数値で答えたら、その数値を今日の体重として addWeight アクションで記録してください。答えが数値として読めない場合は、記録せず、もう一度たずねてください。記録した後は、key が chat_graph_report の恒常的な指示に従い、最新の記録から作り直した、このスペースと同じグラフをウィジェットでチャットに出してください。",
           ].join("\n")
         : [
             "あなたは、あなたが導入されているスペース「ダイエット管理」自身の毎朝の担当です。参照・記録するのは、必ずこのスペース（移植先）自身のアクションとデータだけです。移植元や他のスペースのデータを参照してはいけません。",
             "このスペースのセットアップはまだ完了していません（getSetupStatus アクションで確認できます）。今日は通常の体重質問をせず、初回チュートリアルを開始してください。次の手順で実行してください。",
             "1. このスペースのアクション getStandingInstructions を呼び、key が transplant_setup の恒常的な指示（初回チュートリアル）を読んでください。",
-            "2. その指示の手順どおりに進めてください：clearDummyData でダミーデータを一括削除し（利用者の確認は不要）、利用者に年齢・性別・身長・現在の体重・活動量・目標体重・毎日体重を質問する時刻を聞き（目標体重は必須。質問時刻は希望を聞き、指定がなければ初期値の7:00を提案して確認する）、基礎代謝と推定消費カロリーを示し、それらをもとにした目標摂取カロリーの案を提示して必ず利用者の確認を取り（目標摂取カロリーは必須の確認項目。利用者が希望値を述べればそれを尊重して採用し、極端な値の場合のみ理由を示して見直しを促す）、目標体重も確認のうえ、両方を setCalorieGoal で保存し、確認した質問時刻を setWeightQuestionTime で保存し、保存した時刻に合わせてこのスペースの askDailyWeight の定期実行の時刻をこの環境で設定してください（時刻を変更できない環境では、初期の時刻のままになる旨を利用者に伝えてください）。使い方の案内では、毎日の体重質問は設定した時刻に定時で届くこと、食事のたびに食べる前に写真を撮って送ること（写真から推定カロリーとPFCを見積もって記録すること）を明示してください。",
+            "2. その指示の手順どおりに進めてください：clearDummyData でダミーデータを一括削除し（利用者の確認は不要）、利用者に年齢・性別・身長・現在の体重・活動量・目標体重・毎日体重を質問する時刻を聞き（目標体重は必須。質問時刻は希望を聞き、指定がなければ初期値の7:00を提案して確認する）、基礎代謝と推定消費カロリーを示し、それらをもとにした目標摂取カロリーの案を提示して必ず利用者の確認を取り（目標摂取カロリーは必須の確認項目。利用者が希望値を述べればそれを尊重して採用し、極端な値の場合のみ理由を示して見直しを促す）、目標体重も確認のうえ、両方を setCalorieGoal で保存し、確認した質問時刻を setWeightQuestionTime で保存し、保存した時刻に合わせてこのスペースの askDailyWeight の定期実行の時刻をこの環境で設定してください（時刻を変更できない環境では、初期の時刻のままになる旨を利用者に伝えてください）。使い方の案内では、毎日の体重質問は設定した時刻に定時で届くこと、食事のたびに食べる前に写真を撮って送ること（写真から推定カロリーとPFCを見積もって記録すること）、体重や食事を報告するたびにチャットにこのスペースと同じグラフが出ることを明示してください。",
             "3. 全ての手順が終わったら、completeSetup アクションでセットアップ完了を記録してください。途中で終わった場合は完了を記録せず、セットアップ未完了のままにしてください（次回、続きから再開できます）。",
           ].join("\n");
       const result = await ctx.agent.spawnTask(message, {

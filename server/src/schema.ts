@@ -11,7 +11,10 @@
 //               carries so the Muse of whoever receives the space can
 //               read and follow them (overall operation map, daily
 //               weight question, meal-photo estimation, calorie-goal
-//               setting procedure, dummy-data cleanup)
+//               setting procedure, dummy-data cleanup, and the rule
+//               that every weight / meal report is answered in chat
+//               with a widget showing this space's same combined
+//               graph, rebuilt from the latest records)
 //   calorie_goal — at most one row (id = 1): the confirmed daily intake
 //               target plus the BMR / TDEE estimates and the profile
 //               they were calculated from
