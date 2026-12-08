@@ -1,0 +1,21 @@
+{
+  "description": "食事、運動、体重を記録し、日ごとと1週間で見返せるダイエット管理の画面です。",
+  "entry": "client/dist/index.html",
+  "managedCronJobs": [
+    {
+      "action": "askdailyweight",
+      "execution": "space_action",
+      "id": "daily-weight-question",
+      "schedule": "daily around 08:00 (window; saved as 08:37:19 @user.current)"
+    }
+  ],
+  "name": "ダイエット管理",
+  "platformVersion": 33,
+  "runtime": "typescript",
+  "slug": "daietutoguan-li",
+  "targets": [
+    "mobile",
+    "desktop",
+    "widget"
+  ]
+}

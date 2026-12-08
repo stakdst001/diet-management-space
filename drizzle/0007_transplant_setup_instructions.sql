@@ -1,0 +1,5 @@
+INSERT INTO standing_instructions (key, body, sort) VALUES ('transplant_setup', 'このスペース（ダイエット管理）を移植先で導入するときの手順。移植先のClaudeは、使い始める前に次の順でセットアップすること。1. データ参照先の確認：このスペースが表示（今日の分、グラフ、1週間のバランス、目標、基礎代謝）と記録（体重、食事、目標設定）で参照するのは、このスペース（移植先）自身のテーブルとアクションだけである。移植元や他のスペース・環境のデータを参照したり、写しを本物のデータとして扱ったりしてはいけない。環境固有のID・URL・ファイルパス・アカウント情報は、どこにも固定で持ち込まれていないことを前提に、そのままの形で導入してよい。2. ダミーデータの削除：本格的に使い始める前に、clearDummyData アクションで、印（isDummy フラグ）付きのダミーデータを一括削除する（dummy_data_cleanup の指示に従う）。3. プロフィールと目標の設定：calorie_goal_setting の指示に従い、利用者に年齢・性別・身長・現在の体重・活動量・目標体重を聞き取り、目標摂取カロリーと目標体重を確認して setCalorieGoal でこのスペース自身に保存する。4. 定期実行の有効化：毎朝の体重質問（askDailyWeight アクションの定期実行）が移植先で有効になっているか確認し、有効でなければ有効化する。質問するかどうかは、移植先自身の体重記録（listWeights）に今日の記録があるかで判定する。セットアップが終わったら、how_to_operate の指示に従って日常運用に入る。', -1);
+--> statement-breakpoint
+UPDATE standing_instructions SET body = 'データの参照先：表示も記録も、常にこのスペース（移植先）自身のデータだけを対象とする。移植元や他のスペースのデータを参照したり、本物のデータとして写しを持ち込んだりしない。導入時は transplant_setup の指示の順でセットアップすること。' || body WHERE key = 'how_to_operate';
+--> statement-breakpoint
+UPDATE standing_instructions SET body = body || '「記録されているか」の判定は、このスペース（移植先）自身の体重記録に対して行うこと。' WHERE key = 'daily_weight_question';

@@ -1,0 +1,98 @@
+/* Theme for ダイエット管理.
+   Components are shadcn/ui; every visual value below comes from DADS
+   (デジタル庁デザインシステム) design tokens 2.1.0 — key blue, solid-gray
+   neutrals, primitive palette for the PFC band, Noto Sans JP, radius 8px.
+   shadcn defaults (colors, radius, font) are not used anywhere.
+   Type sizes are rem-based on a 16px root so the 文字の大きさ setting
+   (50–150%, default 80%) scales the whole app proportionally. */
+
+@import "tailwindcss";
+@import "tailwindcss-safe-area";
+
+@theme {
+  --font-sans: "Noto Sans JP", "Hiragino Kaku Gothic ProN", sans-serif;
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1rem;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base: 1rem;
+  --text-base--line-height: 1.7;
+  --text-lg: 1.125rem;
+  --text-lg--line-height: 1.7;
+  --text-xl: 1.25rem;
+  --text-xl--line-height: 1.6;
+  --text-2xl: 1.5rem;
+  --text-2xl--line-height: 1.5;
+  --text-3xl: 2rem;
+  --text-3xl--line-height: 1.4;
+}
+
+:root {
+  color-scheme: light;
+  --bg: #f2f2f2; /* DADS solid-gray-50 */
+  --surface: #ffffff;
+  --surface-alt: #e6e6e6; /* solid-gray-100 */
+  --text: #1a1a1a; /* solid-gray-900 */
+  --dim: #767676; /* solid-gray-536 — AA on white */
+  --border: #cccccc; /* solid-gray-200 */
+  --border-strong: #949494; /* solid-gray-420 */
+  --accent: #0031d8; /* DADS key blue-800 */
+  --accent-hover: #0017c1; /* blue-900 */
+  --accent-soft: #e8f1fe; /* blue-50 */
+  --on-accent: #ffffff;
+  --focus: #0031d8;
+  --overlay: rgba(0, 0, 0, 0.5);
+  --scrim: rgba(255, 255, 255, 0.86); /* translucent layer over background image */
+  --pfc-protein: #0031d8; /* blue-800 */
+  --pfc-fat: #b78f00; /* yellow-700 */
+  --pfc-carb: #259d63; /* green-600 */
+  --pfc-empty: #e6e6e6;
+  --chart-weight: #4979f5; /* Blue 500 — weight line (default 配色セット ブルー; settings can override) */
+  --chart-calorie: #9db7f9; /* Blue 300 — calorie bars */
+  --chart-calorie-goal: #c5d7fb; /* Blue 200 — pale step of the calorie hue (the goal line itself is drawn in the neutral text color so it stays visible over the bars) */
+  --radius: 8px;
+  --space-surface: var(--surface);
+  --space-surface-alt: var(--surface-alt);
+  --space-muted: var(--dim);
+  --space-border: var(--border);
+  --space-accent: var(--accent);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #1a1a1a; /* solid-gray-900 */
+  --surface: #333333; /* solid-gray-800 */
+  --surface-alt: #4d4d4d; /* solid-gray-700 */
+  --text: #f2f2f2; /* solid-gray-50 */
+  --dim: #b3b3b3; /* solid-gray-300 */
+  --border: #666666; /* solid-gray-600 */
+  --border-strong: #999999; /* solid-gray-400 */
+  --accent: #7096f8; /* blue-400 — readable on dark */
+  --accent-hover: #9db7f9; /* blue-300 */
+  --accent-soft: #000071; /* blue-1100 */
+  --on-accent: #000060; /* blue-1200 */
+  --focus: #9db7f9;
+  --overlay: rgba(0, 0, 0, 0.65);
+  --scrim: rgba(26, 26, 26, 0.88);
+  --pfc-protein: #7096f8;
+  --pfc-fat: #ffd43d; /* yellow-300 */
+  --pfc-carb: #51b883; /* green-400 */
+  --pfc-empty: #4d4d4d;
+  --chart-weight: #4979f5; /* Blue 500 — weight line on dark (≥3:1 vs surface) */
+  --chart-calorie: #7096f8; /* Blue 400 — calorie bars on dark (≥3:1 vs surface) */
+  --chart-calorie-goal: #c5d7fb; /* Blue 200 — pale step of the calorie hue on dark */
+}
+
+/* Tap targets: DADS minimum 44px for interactive elements. */
+@layer base {
+  button,
+  [role="button"],
+  select,
+  summary,
+  input:not([type="checkbox"], [type="radio"]) {
+    min-height: 2.75rem;
+  }
+  input[type="checkbox"] {
+    min-height: 0;
+  }
+}
